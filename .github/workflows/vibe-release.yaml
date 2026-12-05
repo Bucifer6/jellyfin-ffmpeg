@@ -1,0 +1,118 @@
+# Builds jellyfin-ffmpeg without libfdk-aac for Vibe and publishes the builds Vibe bundles as one GitHub release.
+# Run it by hand (Actions > Vibe release > Run workflow) with a new tag such as v8.1.3-2-nofdk1.
+# The build jobs are Jellyfin's own reusable workflows, unchanged; see VIBE.md for what this fork changes.
+name: 'Vibe release (no fdk-aac)'
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create, e.g. v8.1.3-2-nofdk1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check_tag:
+    name: 'Check the tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag must look like v<jellyfin version>-nofdk<n> and not exist yet
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?-[0-9]+-nofdk[0-9]+$ ]] || { echo "Bad tag: $TAG"; exit 1; }
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG already exists"; exit 1; fi
+
+  debian:
+    needs: check_tag
+    uses: ./.github/workflows/_meta.yaml
+    with:
+      distro: 'debian'
+      codenames: '["bookworm"]'
+      architectures: '["amd64", "arm64"]'
+      release: false
+
+  windows:
+    needs: check_tag
+    uses: ./.github/workflows/_meta_win_clang_portable.yaml
+    with:
+      release: false
+
+  linux:
+    needs: check_tag
+    uses: ./.github/workflows/_meta_portable.yaml
+    with:
+      os: 'linux'
+      architectures: '["amd64", "arm64"]'
+      release: false
+
+  release:
+    name: 'Check and publish'
+    needs: [debian, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: in
+
+      - name: Collect the builds Vibe uses
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          mkdir out
+          one() { local f; f=$(find in -name "$1" | head -1); [[ -n "$f" ]] || { echo "Missing $1"; exit 1; }; cp "$f" "out/$2"; }
+          one 'jellyfin-ffmpeg_*_portable_win64-clang-gpl.zip'  "jellyfin-ffmpeg_${ver}_portable_win64-clang-gpl.zip"
+          one 'jellyfin-ffmpeg_*_portable_linux64-gpl.tar.xz'   "jellyfin-ffmpeg_${ver}_portable_linux64-gpl.tar.xz"
+          one 'jellyfin-ffmpeg_*_portable_linuxarm64-gpl.tar.xz' "jellyfin-ffmpeg_${ver}_portable_linuxarm64-gpl.tar.xz"
+          one 'jellyfin-ffmpeg8_*bookworm_amd64.deb' "jellyfin-ffmpeg8_${ver}_bookworm_amd64.deb"
+          one 'jellyfin-ffmpeg8_*bookworm_arm64.deb' "jellyfin-ffmpeg8_${ver}_bookworm_arm64.deb"
+          ls -l out
+
+      - name: No fdk-aac in any build, and the built-in AAC encoder is there
+        run: |
+          set -euo pipefail
+          for f in out/*; do
+            d="x/$(basename "$f")"; mkdir -p "$d"
+            case "$f" in
+              *.zip) unzip -q "$f" -d "$d" ;;
+              *.tar.xz) tar -xf "$f" -C "$d" ;;
+              *.deb) dpkg-deb -x "$f" "$d" ;;
+            esac
+            if find "$d" -iname '*fdk*' | grep .; then echo "fdk-aac file in $f"; exit 1; fi
+            if grep -rlaE 'libfdk_aac|Fraunhofer FDK' "$d"; then echo "fdk-aac code in $f"; exit 1; fi
+            grep -rqa 'Advanced Audio Coding' "$d" || { echo "No AAC encoder in $f"; exit 1; }
+            echo "ok: $f"
+          done
+          ff="$(find x/jellyfin-ffmpeg_*_portable_linux64-gpl.tar.xz -name ffmpeg -type f)"
+          "$ff" -hide_banner -buildconf | grep -i fdk && exit 1
+          "$ff" -hide_banner -encoders | grep -E '^ A.{5} aac '
+          "$ff" -hide_banner -version | head -1
+
+      - name: Publish the release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          cat > notes.md <<EOF
+          jellyfin-ffmpeg built without libfdk-aac, for Vibe.
+
+          Source: https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}: Jellyfin's jellyfin-ffmpeg with fdk-aac removed from
+          the Windows, Linux portable and Debian builds (see VIBE.md). Everything else is Jellyfin's, unchanged.
+          AAC is encoded with FFmpeg's built-in encoder. Licensed under the GNU GPL version 3 (COPYING.GPLv3).
+
+          Built by run https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md \
+            jellyfin-ffmpeg* SHA256SUMS

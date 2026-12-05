@@ -81,7 +81,6 @@ PKG_CONFIG_PATH=/clang64/ffbuild/lib/pkgconfig ./configure \
     --enable-libx265 \
     --enable-libsvtav1 \
     --enable-libdav1d \
-    --enable-libfdk-aac \
     --enable-libshaderc \
     --enable-libplacebo \
     --enable-vulkan \
