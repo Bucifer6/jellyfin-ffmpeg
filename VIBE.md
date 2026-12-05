@@ -19,6 +19,8 @@ Changes from Jellyfin's tag, and nothing else:
   fdk-aac, and publishes the Windows x64, Linux x64/arm64 portable builds and Debian bookworm packages as one release.
 
 To make a release, run the "Vibe release (no fdk-aac)" workflow by hand with a new tag such as `v8.1.3-2-nofdk1`.
+If the builds succeed but publishing fails, run it again with `builds_from_run` set to that run's id to publish its
+builds without building again.
 The source of a release is this branch's commit it names, plus the library sources its build scripts download at
 the versions they pin.
 To move to a newer Jellyfin version, rebase this branch onto that tag and make the same changes.
