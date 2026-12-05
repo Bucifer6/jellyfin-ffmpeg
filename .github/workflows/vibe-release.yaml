@@ -1,7 +1,8 @@
 # Builds jellyfin-ffmpeg without libfdk-aac for Vibe and publishes the builds Vibe bundles as one GitHub release.
 # Run it by hand (Actions > Vibe release > Run workflow) with a new tag such as v8.1.3-2-nofdk1.
 # If only the publish step failed, run it again with builds_from_run set to that run's id: it skips the builds, checks
-# and publishes that run's builds, and names that run's commit as the source.
+# and publishes that run's builds, and names that run's commit as the source. Only while this file is unchanged since
+# that run: the Actions token may not tag a commit whose workflow files differ from the branch's (HTTP 403).
 # The build jobs are Jellyfin's own reusable workflows, unchanged; see VIBE.md for what this fork changes.
 name: 'Vibe release (no fdk-aac)'
 
