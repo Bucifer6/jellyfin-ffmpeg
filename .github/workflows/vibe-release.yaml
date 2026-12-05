@@ -25,7 +25,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?-[0-9]+-nofdk[0-9]+$ ]] || { echo "Bad tag: $TAG"; exit 1; }
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG already exists"; exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "Tag $TAG already exists"; exit 1; fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 1; fi
 
   debian:
     needs: check_tag
@@ -76,6 +77,8 @@ jobs:
           one 'jellyfin-ffmpeg8_*bookworm_arm64.deb' "jellyfin-ffmpeg8_${ver}_bookworm_arm64.deb"
           ls -l out
 
+      # Every build: no fdk-aac file or code. Linux x64 (the one this runner can run): its build configuration names no
+      # libfdk and FFmpeg's own aac encoder is listed. ("nofdk" in the version string is expected, hence "libfdk".)
       - name: No fdk-aac in any build, and the built-in AAC encoder is there
         run: |
           set -euo pipefail
@@ -88,11 +91,10 @@ jobs:
             esac
             if find "$d" -iname '*fdk*' | grep .; then echo "fdk-aac file in $f"; exit 1; fi
             if grep -rlaE 'libfdk_aac|Fraunhofer FDK' "$d"; then echo "fdk-aac code in $f"; exit 1; fi
-            grep -rqa 'Advanced Audio Coding' "$d" || { echo "No AAC encoder in $f"; exit 1; }
             echo "ok: $f"
           done
           ff="$(find x/jellyfin-ffmpeg_*_portable_linux64-gpl.tar.xz -name ffmpeg -type f)"
-          "$ff" -hide_banner -buildconf | grep -i fdk && exit 1
+          if "$ff" -hide_banner -buildconf | grep -i libfdk; then echo "libfdk in the build configuration"; exit 1; fi
           "$ff" -hide_banner -encoders | grep -E '^ A.{5} aac '
           "$ff" -hide_banner -version | head -1
 

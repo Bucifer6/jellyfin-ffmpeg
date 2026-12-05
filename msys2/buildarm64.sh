@@ -48,7 +48,7 @@ PKG_CONFIG_PATH=/clangarm64/ffbuild/lib/pkgconfig ./configure \
     --extra-cflags=-I/clangarm64/ffbuild/include \
     --extra-ldflags=-L/clangarm64/ffbuild/lib \
     --prefix=/clangarm64/ffbuild/jellyfin-ffmpeg \
-    --extra-version=Jellyfin \
+    --extra-version=Jellyfin-nofdk \
     --disable-unstable \
     --disable-ffplay \
     --disable-debug \

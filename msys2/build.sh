@@ -47,7 +47,7 @@ PKG_CONFIG_PATH=/clang64/ffbuild/lib/pkgconfig ./configure \
     --extra-cflags=-I/clang64/ffbuild/include \
     --extra-ldflags=-L/clang64/ffbuild/lib \
     --prefix=/clang64/ffbuild/jellyfin-ffmpeg \
-    --extra-version=Jellyfin \
+    --extra-version=Jellyfin-nofdk \
     --disable-unstable \
     --disable-ffplay \
     --disable-debug \
